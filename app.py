@@ -56,7 +56,7 @@ def import_video():
         def progress(d):
             if d.get('downloaded_bytes',0)>50*1024*1024:
                 raise ValueError('Limite de tamanho')
-        opts = {'format':'best[ext=mp4][height<=720][vcodec!=none][acodec!=none]', 'outtmpl':os.path.join(folder,'video.%(ext)s'), 'noplaylist':True,'max_filesize':50*1024*1024,'socket_timeout':15,'retries':0,'fragment_retries':0,'match_filter':check,'progress_hooks':[progress],'quiet':True}
+        opts = {'format':'best[ext=mp4][height<=?720]/best[ext=mp4]', 'outtmpl':os.path.join(folder,'video.%(ext)s'), 'noplaylist':True,'max_filesize':50*1024*1024,'socket_timeout':15,'retries':0,'fragment_retries':0,'match_filter':check,'progress_hooks':[progress],'quiet':True}
         with YoutubeDL(opts) as ydl:
             ydl.download([url])
         path = os.path.join(folder,'video.mp4')
@@ -67,8 +67,17 @@ def import_video():
         # On Linux the open file remains readable after unlinking.
         shutil.rmtree(folder,ignore_errors=True)
         return response
-    except Exception:
-        return jsonify(error='Vídeo indisponível, bloqueado ou acima dos limites. Importe o arquivo original.'),422
+    except Exception as exc:
+        msg = str(exc).lower()
+        if '429' in msg or 'not a bot' in msg or 'sign in' in msg:
+            reason = 'A plataforma restringiu o acesso automático. Use o arquivo original autorizado.'
+        elif 'requested format' in msg:
+            reason = 'Nenhum formato MP4 compatível disponível. Use o arquivo original.'
+        elif 'limite' in msg or 'max-filesize' in msg:
+            reason = 'Vídeo acima do limite de 10 minutos ou 50 MB.'
+        else:
+            reason = 'Vídeo indisponível ou incompatível. Importe o arquivo original.'
+        return jsonify(error=reason),422
     finally:
         shutil.rmtree(folder,ignore_errors=True)
         slot.release()
